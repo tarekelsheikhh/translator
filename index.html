@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Translator Mask</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Translator">
+<meta name="theme-color" content="#0d0e18">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{--bg:#0d0e18;--panel:#171a2b;--ink:#f3f4f8;--quiet:#9aa0b8;--me:#3d5afe;--them:#e8251a;--line:#2a2e45}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif;overflow:hidden;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+.app{height:100%;display:grid;grid-template-rows:1fr auto 1fr}
+.side{display:flex;flex-direction:column;padding:16px;gap:10px;position:relative}
+.side.them{transform:rotate(180deg);background:linear-gradient(180deg,rgba(232,37,26,.10),transparent)}
+.side.me{background:linear-gradient(0deg,rgba(61,90,254,.12),transparent)}
+.app.flat .side.them{transform:none}
+.who{font-size:13px;color:var(--quiet);display:flex;justify-content:space-between}
+.big{flex:1;overflow:auto;font-size:26px;line-height:1.25;font-weight:600}
+.small{font-size:15px;color:var(--quiet);min-height:20px}
+.live{color:var(--quiet);font-style:italic}
+.mic{align-self:center;width:84px;height:84px;border-radius:50%;display:grid;place-items:center;font-size:15px;font-weight:700;color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.me .mic{background:var(--me)}.them .mic{background:var(--them)}
+.mic.on{animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.08);box-shadow:0 0 0 12px rgba(255,255,255,.08)}}
+.bar{display:flex;gap:6px;align-items:center;padding:8px 10px;background:var(--panel);border-block:1px solid var(--line)}
+.bar input{flex:1;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.chip{padding:10px 12px;border-radius:10px;background:var(--line);font-size:14px;white-space:nowrap}
+.status{font-size:12px;color:var(--quiet);text-align:center;padding:2px 8px 6px;background:var(--panel)}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;z-index:9}
+.sheet.open{display:flex}
+.card{background:var(--panel);width:100%;max-height:88%;overflow:auto;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+.card h2{margin:0 0 12px;font-size:20px}
+.row{display:grid;grid-template-columns:9em 1fr;gap:8px;align-items:center;margin:10px 0}
+.row select,.row input,textarea{width:100%;font-size:16px;padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{min-height:150px;font-family:inherit}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.primary{background:var(--me);color:#fff;padding:11px 18px;border-radius:10px;font-weight:600}
+.msg{border-bottom:1px solid var(--line);padding:10px 0}
+.msg .t{font-size:18px;font-weight:600}.msg .o,.msg .m{font-size:13px;color:var(--quiet)}
+.note{font-size:13px;color:var(--quiet)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <section class="side them" id="themSide">
+    <div class="who"><span id="themName">中文</span><span id="themHint">点击说话</span></div>
+    <div class="big" id="themBig">你好！请点击红色按钮说话。</div>
+    <div class="small" id="themSmall"></div>
+    <button class="mic" id="themMic" aria-label="Their microphone">说话</button>
+  </section>
+  <div>
+    <div class="bar">
+      <button class="chip" id="setBtn" aria-label="Settings">⚙</button>
+      <input id="typeIn" placeholder="Type to say it…" enterkeyhint="send" autocomplete="off">
+      <button class="chip" id="sayBtn">Say</button>
+      <button class="chip" id="repBtn" aria-label="Repeat last">↻</button>
+      <button class="chip" id="histBtn">Log</button>
+    </div>
+    <div class="status" id="status">Tap a microphone to start</div>
+  </div>
+  <section class="side me" id="meSide">
+    <div class="who"><span id="meName">English</span><span id="meHint">Tap to speak</span></div>
+    <div class="big" id="meBig">Tap the blue button and speak.</div>
+    <div class="small" id="meSmall"></div>
+    <button class="mic" id="meMic" aria-label="My microphone">Speak</button>
+  </section>
+</div>
+
+<div class="sheet" id="setSheet"><div class="card">
+  <h2>Settings</h2>
+  <div class="row"><label for="sMe">I speak</label><select id="sMe"></select></div>
+  <div class="row"><label for="sThem">They speak</label><select id="sThem"></select></div>
+  <div class="row"><label for="sEng">Translator</label><select id="sEng">
+    <option value="google">Google (free, fast)</option>
+    <option value="claude">Claude (best, needs key)</option></select></div>
+  <div class="row"><label for="sKey">Claude API key</label><input id="sKey" type="password" placeholder="sk-ant-… (optional)" autocomplete="off"></div>
+  <div class="row"><label for="sModel">Claude model</label><input id="sModel"></div>
+  <div class="row"><label for="sRate">Voice speed</label><input id="sRate" type="range" min="0.6" max="1.4" step="0.05"></div>
+  <div class="row"><label for="sF2f">Face-to-face</label><select id="sF2f"><option value="1">On (their half upside down)</option><option value="0">Off</option></select></div>
+  <div class="row"><label for="sAuto">Speak translation</label><select id="sAuto"><option value="1">Yes</option><option value="0">No, text only</option></select></div>
+  <p class="note">Glossary: one term per line, <b>english = 中文</b>. Used to translate technical words correctly.</p>
+  <textarea id="sGloss"></textarea>
+  <div class="btns"><button class="primary" id="saveBtn">Save</button><button class="chip" id="testBtn">Test voices</button><button class="chip" id="closeSet">Close</button></div>
+  <p class="note">The Claude key is kept only in this phone's browser. Speech recognition uses Apple's dictation: Settings → General → Keyboard → Enable Dictation must be on.</p>
+</div></div>
+
+<div class="sheet" id="histSheet"><div class="card">
+  <h2>Conversation log</h2>
+  <div id="histList"></div>
+  <div class="btns"><button class="chip" id="copyHist">Copy all</button><button class="chip" id="clearHist">Clear</button><button class="primary" id="closeHist">Close</button></div>
+</div></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const LANGS = {
+  en:{name:'English', rec:'en-US', tts:'en', gt:'en', hint:'Tap to speak', btn:'Speak'},
+  zh:{name:'中文', rec:'zh-CN', tts:'zh-CN', gt:'zh-CN', hint:'点击说话', btn:'说话'},
+  ar:{name:'العربية', rec:'ar-EG', tts:'ar', gt:'ar', hint:'اضغط للتحدث', btn:'تحدث'},
+  de:{name:'Deutsch', rec:'de-DE', tts:'de', gt:'de', hint:'Tippen zum Sprechen', btn:'Sprechen'},
+  tr:{name:'Türkçe', rec:'tr-TR', tts:'tr', gt:'tr', hint:'Konuşmak için dokun', btn:'Konuş'},
+  it:{name:'Italiano', rec:'it-IT', tts:'it', gt:'it', hint:'Tocca per parlare', btn:'Parla'},
+  es:{name:'Español', rec:'es-ES', tts:'es', gt:'es', hint:'Toca para hablar', btn:'Habla'},
+  fr:{name:'Français', rec:'fr-FR', tts:'fr', gt:'fr', hint:'Touchez pour parler', btn:'Parler'}
+};
+const GLOSS = `sand casting = 砂型铸造
+foundry = 铸造厂
+casting = 铸件
+pattern = 模样
+mould = 铸型
+core = 砂芯
+cope = 上箱
+drag = 下箱
+flask = 砂箱
+gating system = 浇注系统
+riser = 冒口
+furan resin = 呋喃树脂
+sand mixer = 混砂机
+moulding machine = 造型机
+induction furnace = 中频感应炉
+gray iron = 灰铸铁
+ductile iron = 球墨铸铁
+cast steel = 铸钢
+shot blasting = 抛丸
+heat treatment = 热处理
+tolerance = 公差
+drawing = 图纸
+sample = 样品
+quotation = 报价单
+minimum order quantity = 最小起订量
+MOQ = 最小起订量
+lead time = 交货期
+FOB price = 离岸价
+deposit = 定金
+warranty = 质保
+spare parts = 备件`;
+const DEF = {me:'en', them:'zh', eng:'google', key:'', model:'claude-haiku-5-5', rate:1, f2f:'1', auto:'1', gloss:GLOSS};
+let S = {...DEF};
+try { S = {...DEF, ...JSON.parse(localStorage.getItem('tm_settings') || '{}')}; } catch (e) {}
+let LOG = [];
+try { LOG = JSON.parse(localStorage.getItem('tm_log') || '[]'); } catch (e) {}
+const save = () => { try { localStorage.setItem('tm_settings', JSON.stringify(S)); localStorage.setItem('tm_log', JSON.stringify(LOG.slice(-300))); } catch (e) {} };
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, activeSide = null, lastSay = null, context = [];
+const status = t => { $('status').textContent = t; };
+
+/* ---------- UI language labels ---------- */
+function applyLabels() {
+  const me = LANGS[S.me], th = LANGS[S.them];
+  $('meName').textContent = me.name; $('meHint').textContent = me.hint; $('meMic').textContent = me.btn;
+  $('themName').textContent = th.name; $('themHint').textContent = th.hint; $('themMic').textContent = th.btn;
+  $('app').classList.toggle('flat', S.f2f !== '1');
+}
+
+/* ---------- glossary ---------- */
+function glossPairs() {
+  return S.gloss.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#') && l.includes('='))
+    .map(l => { const i = l.indexOf('='); return [l.slice(0, i).trim(), l.slice(i + 1).trim()]; })
+    .filter(p => p[0] && p[1]);
+}
+function applyGloss(text, src, dst) {
+  let pairs = [];
+  for (const [en, zh] of glossPairs()) {
+    if (src === 'en' && dst === 'zh') pairs.push([en, zh]);
+    else if (src === 'zh' && dst === 'en') pairs.push([zh, en]);
+  }
+  pairs.sort((a, b) => b[0].length - a[0].length);
+  for (const [x, y] of pairs) {
+    if (src === 'en') text = text.replace(new RegExp('\\b' + x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'gi'), y);
+    else text = text.split(x).join(' ' + y + ' ');
+  }
+  return text;
+}
+
+/* ---------- translators ---------- */
+async function withTimeout(p, ms) {
+  let t; const to = new Promise((_, r) => t = setTimeout(() => r(new Error('timeout')), ms));
+  try { return await Promise.race([p, to]); } finally { clearTimeout(t); }
+}
+async function google(text, src, dst) {
+  const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${LANGS[src].gt}&tl=${LANGS[dst].gt}&dt=t&q=${encodeURIComponent(applyGloss(text, src, dst))}`;
+  const r = await withTimeout(fetch(u), 6000);
+  if (!r.ok) throw new Error('Google ' + r.status);
+  const j = await r.json();
+  const out = (j[0] || []).map(x => x[0]).join('');
+  if (!out) throw new Error('Google empty');
+  return out;
+}
+async function mymemory(text, src, dst) {
+  const u = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(applyGloss(text, src, dst))}&langpair=${LANGS[src].rec}|${LANGS[dst].rec}`;
+  const r = await withTimeout(fetch(u), 8000);
+  const j = await r.json();
+  const out = j && j.responseData && j.responseData.translatedText;
+  if (!out) throw new Error('MyMemory empty');
+  return out;
+}
+async function claude(system, messages, maxTokens) {
+  if (!S.key) throw new Error('no Claude key');
+  const r = await withTimeout(fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {'content-type': 'application/json', 'x-api-key': S.key, 'anthropic-version': '2023-06-01',
+              'anthropic-dangerous-direct-browser-access': 'true'},
+    body: JSON.stringify({model: S.model, max_tokens: maxTokens || 400, system, messages})
+  }), 15000);
+  const j = await r.json();
+  if (!r.ok) throw new Error((j.error && j.error.message) || ('Claude ' + r.status));
+  return j.content.map(b => b.text || '').join('').trim();
+}
+async function claudeTranslate(text, src, dst) {
+  const gl = glossPairs().map(([a, b]) => `- ${a} = ${b}`).join('\n');
+  const sys = `You are a live interpreter in a business and factory setting (foundry, manufacturing, purchasing). ` +
+    `Translate from ${LANGS[src].name} into natural spoken ${LANGS[dst].name}${dst === 'zh' ? ' (Simplified Chinese)' : ''}. ` +
+    `Output ONLY the translation. Keep numbers, prices, units and model numbers exactly.` + (gl ? `\nFixed term translations:\n${gl}` : '');
+  const ctx = context.map(c => (c.who === 'me' ? 'Me: ' : 'Them: ') + c.text).join('\n');
+  const user = (ctx ? `Earlier (context only, do not translate):\n${ctx}\n\n` : '') + `Translate this:\n${text}`;
+  return (await claude(sys, [{role: 'user', content: user}], 400)).replace(/^["“]|["”]$/g, '');
+}
+async function translate(text, src, dst) {
+  const order = S.eng === 'claude' && S.key
+    ? [['Claude', claudeTranslate], ['Google', google], ['MyMemory', mymemory]]
+    : [['Google', google], ['MyMemory', mymemory], ['Claude', claudeTranslate]];
+  const errs = [];
+  for (const [name, f] of order) {
+    if (name === 'Claude' && !S.key) continue;
+    try { return [await f(text, src, dst), name]; } catch (e) { errs.push(name + ': ' + e.message); }
+  }
+  throw new Error(errs.join(' | ') || 'no translator');
+}
+
+/* ---------- voice ---------- */
+let voices = [];
+const loadVoices = () => { voices = speechSynthesis.getVoices(); };
+if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+function pickVoice(lang) {
+  const norm = v => v.lang.toLowerCase().replace('_', '-');
+  const exact = LANGS[lang].rec.toLowerCase(), start = LANGS[lang].tts.toLowerCase();
+  return voices.find(v => norm(v) === exact) || voices.find(v => norm(v).startsWith(start)) || null;
+}
+function speak(text, lang) {
+  return new Promise(res => {
+    if (!('speechSynthesis' in window) || S.auto !== '1') return res(0);
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = LANGS[lang].rec; const v = pickVoice(lang); if (v) u.voice = v;
+    u.rate = +S.rate || 1;
+    const t0 = performance.now(); let started = 0;
+    u.onstart = () => { started = performance.now() - t0; status('Speaking…'); };
+    u.onend = u.onerror = () => res(started);
+    speechSynthesis.speak(u);
+    lastSay = {text, lang};
+  });
+}
+let unlocked = false;
+function unlockAudio() {           // iOS needs the first speech to start from a tap
+  if (unlocked || !('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); unlocked = true;
+}
+
+/* ---------- listening ---------- */
+function setMic(side, on) {
+  $(side === 'me' ? 'meMic' : 'themMic').classList.toggle('on', on);
+}
+function listen(side) {
+  unlockAudio();
+  if (!SR) { status('Speech recognition not available. Use Safari and turn on Dictation in iPhone Settings.'); return; }
+  if (rec) { rec.stop(); return; }                       // second tap = finish now
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  const lang = side === 'me' ? S.me : S.them;
+  rec = new SR(); activeSide = side;
+  rec.lang = LANGS[lang].rec; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  let finalText = '', interim = '', tStop = 0;
+  const big = $(side === 'me' ? 'meBig' : 'themBig');
+  rec.onstart = () => { setMic(side, true); status(side === 'me' ? 'Listening… tap again to finish' : '正在听… 再点一次结束'); big.innerHTML = '<span class="live">…</span>'; };
+  rec.onresult = e => {
+    interim = ''; finalText = '';
+    for (let i = 0; i < e.results.length; i++) {
+      if (e.results[i].isFinal) finalText += e.results[i][0].transcript; else interim += e.results[i][0].transcript;
+    }
+    big.innerHTML = ''; const sp = document.createElement('span');
+    sp.textContent = finalText + interim; if (!finalText) sp.className = 'live'; big.appendChild(sp);
+  };
+  rec.onspeechend = () => { tStop = performance.now(); };
+  rec.onerror = e => { status('Mic: ' + e.error + (e.error === 'not-allowed' ? ' – allow microphone for this site' : '')); };
+  rec.onend = () => {
+    setMic(side, false); rec = null;
+    const text = (finalText || interim).trim();
+    if (!text) { status('Nothing heard. Tap and speak again.'); return; }
+    handle(side, text, tStop || performance.now());
+  };
+  try { rec.start(); } catch (e) { rec = null; status('Could not start mic: ' + e.message); }
+}
+
+/* ---------- main flow ---------- */
+async function handle(side, text, tStop) {
+  const src = side === 'me' ? S.me : S.them, dst = side === 'me' ? S.them : S.me;
+  const t0 = performance.now();
+  status('Translating…');
+  let out, eng;
+  try { [out, eng] = await translate(text, src, dst); }
+  catch (e) { status('Translation failed: ' + e.message); return; }
+  const t1 = performance.now();
+  // the reader of each half sees their own language
+  const mineText = side === 'me' ? text : out, theirText = side === 'me' ? out : text;
+  $('meBig').textContent = mineText; $('themBig').textContent = theirText;
+  $('meSmall').textContent = side === 'me' ? '' : '(' + text + ')';
+  $('themSmall').textContent = side === 'me' ? '(' + text + ')' : '';
+  context.push({who: side, text}); context = context.slice(-6);
+  const item = {time: new Date().toLocaleTimeString(), who: side, src, text, dst, out, eng};
+  LOG.push(item); save();
+  const startDelay = await speak(out, dst);
+  const recog = Math.max(0, t0 - tStop) / 1000, tr = (t1 - t0) / 1000, sp = startDelay / 1000;
+  item.timing = `recognise ${recog.toFixed(1)} s · ${eng} ${tr.toFixed(1)} s · voice start ${sp.toFixed(1)} s`;
+  save();
+  status(item.timing);
+}
+
+/* ---------- typed text ---------- */
+async function sayTyped() {
+  unlockAudio();
+  const t = $('typeIn').value.trim(); if (!t) return;
+  $('typeIn').value = ''; $('typeIn').blur();
+  handle('me', t, performance.now());
+}
+
+/* ---------- settings ---------- */
+function fillSettings() {
+  for (const id of ['sMe', 'sThem']) {
+    $(id).innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
+  }
+  $('sMe').value = S.me; $('sThem').value = S.them; $('sEng').value = S.eng; $('sKey').value = S.key;
+  $('sModel').value = S.model; $('sRate').value = S.rate; $('sF2f').value = S.f2f; $('sAuto').value = S.auto; $('sGloss').value = S.gloss;
+}
+function saveSettings() {
+  if ($('sMe').value === $('sThem').value) { alertBox('Pick two different languages.'); return; }
+  Object.assign(S, {me: $('sMe').value, them: $('sThem').value, eng: $('sEng').value, key: $('sKey').value.trim(),
+    model: $('sModel').value.trim() || DEF.model, rate: +$('sRate').value, f2f: $('sF2f').value, auto: $('sAuto').value, gloss: $('sGloss').value});
+  save(); applyLabels(); $('setSheet').classList.remove('open'); status('Settings saved');
+}
+function alertBox(t) { status(t); }
+
+/* ---------- log ---------- */
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function showLog() {
+  $('histList').innerHTML = LOG.length ? LOG.slice().reverse().map(m =>
+    `<div class="msg"><div class="m">${esc(m.time)} · ${m.who === 'me' ? 'You' : 'Them'} · ${esc(m.timing || m.eng)}</div>
+     <div class="o">${esc(m.text)}</div><div class="t">${esc(m.out)}</div></div>`).join('') : '<p class="note">No messages yet.</p>';
+  $('histSheet').classList.add('open');
+}
+async function copyLog() {
+  const txt = LOG.map(m => `${m.time} ${m.who === 'me' ? 'You' : 'Them'}: ${m.text}\n  → ${m.out}`).join('\n');
+  try { await navigator.clipboard.writeText(txt); status('Log copied'); } catch (e) { status('Copy failed'); }
+}
+
+/* ---------- wire up ---------- */
+$('meMic').addEventListener('click', () => listen('me'));
+$('themMic').addEventListener('click', () => listen('them'));
+$('sayBtn').addEventListener('click', sayTyped);
+$('typeIn').addEventListener('keydown', e => { if (e.key === 'Enter') sayTyped(); });
+$('repBtn').addEventListener('click', () => { unlockAudio(); if (lastSay) speak(lastSay.text, lastSay.lang); });
+$('setBtn').addEventListener('click', () => { fillSettings(); $('setSheet').classList.add('open'); });
+$('closeSet').addEventListener('click', () => $('setSheet').classList.remove('open'));
+$('saveBtn').addEventListener('click', saveSettings);
+$('testBtn').addEventListener('click', () => { unlockAudio(); speak('你好，这台机器多少钱？', 'zh').then(() => speak('Hello, this is the English voice.', 'en')); });
+$('histBtn').addEventListener('click', showLog);
+$('closeHist').addEventListener('click', () => $('histSheet').classList.remove('open'));
+$('copyHist').addEventListener('click', copyLog);
+$('clearHist').addEventListener('click', () => { LOG = []; save(); showLog(); });
+applyLabels();
+if (!SR) status('Open this page in Safari on the iPhone (speech recognition is not available here).');
+}
+</script>
+</body>
+</html>
